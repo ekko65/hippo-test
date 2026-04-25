@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D 虛擬小河馬 pet</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&family=Noto+Sans+TC:wght@500;700&display=swap');
+
+        :root {
+            --glass-bg: rgba(255, 255, 255, 0.1);
+            --glass-border: rgba(255, 255, 255, 0.2);
+            --primary-color: #00d2ff;
+            --accent-color: #ff00ff;
+            --bg-gradient: linear-gradient(135deg, #1a2a6c, #b21f1f, #fdbb2d);
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Outfit', 'Noto Sans TC', sans-serif;
+            background: var(--bg-gradient);
+            background-size: 400% 400%;
+            animation: gradientBG 15s ease infinite;
+        }
+
+        @keyframes gradientBG {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        #canvas-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* UI Elements */
+        .ui-overlay {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            right: 20px;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .stats-card {
+            background: var(--glass-bg);
+            backdrop-filter: blur(20px);
+            border: 1px solid var(--glass-border);
+            border-radius: 20px;
+            padding: 20px;
+            width: fit-content;
+            pointer-events: auto;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+            animation: slideIn 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .stat-item {
+            margin-bottom: 15px;
+        }
+
+        .stat-item:last-child { margin-bottom: 0; }
+
+        .stat-label {
+            display: flex;
+            justify-content: space-between;
+            color: white;
+            font-weight: 700;
+            margin-bottom: 8px;
+            font-size: 0.9rem;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+        }
+
+        .progress-bar {
+            width: 200px;
+            height: 10px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 5px;
+            overflow: hidden;
+            border: 1px solid rgba(255,255,255,0.2);
+        }
+
+        .progress-fill {
+            height: 100%;
+            width: 100%;
+            background: linear-gradient(90deg, #00d2ff, #3a7bd5);
+            transition: width 0.5s ease-out;
+            border-radius: 5px;
+        }
+
+        .energy-fill { background: linear-gradient(90deg, #ff00ff, #702283); }
+
+        /* Controls */
+        .controls {
+            position: absolute;
+            bottom: 40px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 20px;
+            pointer-events: auto;
+        }
+
+        .btn-circle {
+            width: 70px;
+            height: 70px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.9);
+            border: 3px solid #000;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.8rem;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+            transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            position: relative;
+        }
+
+        .btn-circle:hover {
+            transform: translateY(-10px) scale(1.1);
+            background: white;
+            box-shadow: 0 15px 30px rgba(0,0,0,0.4);
+        }
+
+        /* Food Menu */
+        .food-menu {
+            position: absolute;
+            bottom: 120px;
+            left: 50%;
+            transform: translateX(-50%) translateY(20px);
+            background: var(--glass-bg);
+            backdrop-filter: blur(20px);
+            border: 1px solid var(--glass-border);
+            border-radius: 30px;
+            padding: 15px;
+            display: flex;
+            gap: 15px;
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+            box-shadow: 0 20px 40px rgba(0,0,0,0.4);
+        }
+
+        .food-menu.active {
+            opacity: 1;
+            visibility: visible;
+            transform: translateX(-50%) translateY(0);
+        }
+
+        .food-option {
+            background: white;
+            border: 2px solid #000;
+            border-radius: 20px;
+            padding: 10px 15px;
+            cursor: pointer;
+            font-size: 1.5rem;
+            transition: transform 0.2s;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .food-option span {
+            font-size: 0.7rem;
+            font-weight: 700;
+            color: #000;
+        }
+
+        .food-option:hover {
+            transform: scale(1.1) rotate(5deg);
+        }
+
+        @keyframes slideIn {
+            from { transform: translateY(20px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+
+        .hint {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: white;
+            font-size: 0.8rem;
+            opacity: 0.8;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+            background: rgba(0,0,0,0.3);
+            padding: 4px 12px;
+            border-radius: 20px;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="canvas-container"></div>
+
+    <div class="ui-overlay">
+        <div class="stats-card">
+            <div class="stat-item">
+                <div class="stat-label">
+                    <span>🍎 飽食度</span>
+                    <span id="hunger-val">100%</span>
+                </div>
+                <div class="progress-bar">
+                    <div class="progress-fill" id="hunger-bar" style="width: 100%;"></div>
+                </div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-label">
+                    <span>⚡ 活力值</span>
+                    <span id="energy-val">100%</span>
+                </div>
+                <div class="progress-bar">
+                    <div class="progress-fill energy-fill" id="energy-bar" style="width: 100%;"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="food-menu" id="food-menu">
+        <button class="food-option" onclick="feed('apple')">🍎<span>蘋果</span></button>
+        <button class="food-option" onclick="feed('watermelon')">🍉<span>西瓜</span></button>
+        <button class="food-option" onclick="feed('carrot')">🥕<span>胡蘿蔔</span></button>
+        <button class="food-option" onclick="feed('grass')">🌿<span>牧草</span></button>
+    </div>
+
+    <div class="controls">
+        <button class="btn-circle" id="btn-food-trigger" onclick="toggleFoodMenu()">🍴</button>
+        <button class="btn-circle" onclick="playWithHippo()">🎾</button>
+    </div>
+
+    <div class="hint">點擊地面或餵食來互動 | 這是一隻充滿異國風情的彩繪河馬</div>
+
+    <script>
+        // --- 3D Scene Setup ---
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        // scene.background is handled by CSS gradient and transparent renderer
+        
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(12, 10, 18);
+        camera.lookAt(0, 0, 0);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        container.appendChild(renderer.domElement);
+
+        // Lights
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.8);
+        scene.add(ambientLight);
+
+        const dirLight = new THREE.DirectionalLight(0xffffff, 1.2);
+        dirLight.position.set(10, 20, 10);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 2048;
+        dirLight.shadow.mapSize.height = 2048;
+        scene.add(dirLight);
+
+        // Materials
+        const outlineMat = new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.BackSide });
+        const outlineWidth = 0.08; // Increased for better visibility
+
+        function createOutlinedMesh(geometry, material) {
+            const group = new THREE.Group();
+            const mesh = new THREE.Mesh(geometry, material);
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            group.add(mesh);
+
+            const outline = new THREE.Mesh(geometry, outlineMat);
+            outline.scale.multiplyScalar(1 + outlineWidth * 2);
+            group.add(outline);
+            
+            return { group, mesh, outline };
+        }
+
+        // --- Fantasy Ground ---
+        const groundGroup = new THREE.Group();
+        scene.add(groundGroup);
+
+        const groundGeo = new THREE.CircleGeometry(50, 64);
+        const groundMat = new THREE.MeshStandardMaterial({ 
+            color: 0x220044,
+            roughness: 0.8
+        });
+        const ground = new THREE.Mesh(groundGeo, groundMat);
+        ground.rotation.x = -Math.PI / 2;
+        ground.receiveShadow = true;
+        groundGroup.add(ground);
+
+        // Tiled Grid for Ground (Stylized)
+        const grid = new THREE.GridHelper(100, 40, 0xff00ff, 0x4400aa);
+        grid.position.y = 0.01;
+        groundGroup.add(grid);
+
+        // stylized colorful flowers for environment
+        function createFantasyPlant(x, z) {
+            const group = new THREE.Group();
+            const stemGeo = new THREE.CylinderGeometry(0.05, 0.05, 1, 8);
+            const stemMat = new THREE.MeshStandardMaterial({ color: 0x00ffaa });
+            const stem = createOutlinedMesh(stemGeo, stemMat).group;
+            stem.position.y = 0.5;
+            group.add(stem);
+
+            const flowerGeo = new THREE.TorusKnotGeometry(0.2, 0.08, 64, 8);
+            const flowerColors = [0xff00ff, 0x00ffff, 0xffff00, 0xff8800];
+            const flowerMat = new THREE.MeshStandardMaterial({ color: flowerColors[Math.floor(Math.random()*flowerColors.length)] });
+            const flower = createOutlinedMesh(flowerGeo, flowerMat).group;
+            flower.position.y = 1;
+            flower.rotation.x = Math.PI / 2;
+            group.add(flower);
+
+            group.position.set(x, 0, z);
+            group.scale.setScalar(0.5 + Math.random());
+            scene.add(group);
+        }
+
+        for(let i=0; i<40; i++) {
+            const angle = Math.random() * Math.PI * 2;
+            const radius = 8 + Math.random() * 25;
+            createFantasyPlant(Math.cos(angle) * radius, Math.sin(angle) * radius);
+        }
+
+        // --- Hippo Model (Stylized) ---
+        class Hippo {
+            constructor() {
+                this.group = new THREE.Group();
+                
+                // Colors from hippo.png
+                const bodyColor = 0x00d2ff; // Cyan
+                const bellyColor = 0xff00ff; // Magenta
+                const eyeColor = 0x000000;
+
+                const matMain = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.2 });
+                const matAccent = new THREE.MeshStandardMaterial({ color: bellyColor, roughness: 0.2 });
+                
+                // Body (More rounded like hippo.png)
+                const bodyGeo = new THREE.SphereGeometry(1, 32, 32);
+                const bodyParts = createOutlinedMesh(bodyGeo, matMain);
+                this.body = bodyParts.group;
+                this.body.scale.set(1.5, 1.0, 1.0);
+                this.body.position.y = 1.0;
+                this.group.add(this.body);
+
+                // Belly (Magenta patch)
+                const bellyGeo = new THREE.SphereGeometry(0.8, 32, 32);
+                const belly = new THREE.Mesh(bellyGeo, matAccent);
+                belly.scale.set(1.2, 0.8, 1.0);
+                belly.position.y = -0.3;
+                this.body.add(belly);
+
+                // Head
+                const headGeo = new THREE.SphereGeometry(0.7, 32, 32);
+                const headParts = createOutlinedMesh(headGeo, matMain);
+                this.head = headParts.group;
+                this.head.position.set(1.4, 1.2, 0);
+                this.head.scale.set(1.1, 1, 1.1);
+                this.group.add(this.head);
+
+                // Snout (Big snout from reference)
+                const snoutGeo = new THREE.SphereGeometry(0.6, 32, 32);
+                const snoutParts = createOutlinedMesh(snoutGeo, matMain);
+                this.snout = snoutParts.group;
+                this.snout.position.set(0.4, -0.2, 0);
+                this.snout.scale.set(1.3, 0.8, 1.2);
+                this.head.add(this.snout);
+
+                // Ears (Round)
+                const earGeo = new THREE.SphereGeometry(0.18, 16, 16);
+                const earMat = new THREE.MeshStandardMaterial({ color: bellyColor });
+                
+                this.earL = createOutlinedMesh(earGeo, earMat).group;
+                this.earL.position.set(0, 0.6, 0.4);
+                this.head.add(this.earL);
+
+                this.earR = createOutlinedMesh(earGeo, earMat).group;
+                this.earR.position.set(0, 0.6, -0.4);
+                this.head.add(this.earR);
+
+                // Eyes
+                const eyeGeo = new THREE.SphereGeometry(0.1, 16, 16);
+                const eyeMat = new THREE.MeshBasicMaterial({ color: eyeColor });
+                
+                const eyeL = new THREE.Mesh(eyeGeo, eyeMat);
+                eyeL.position.set(0.4, 0.2, 0.35);
+                this.head.add(eyeL);
+
+                const eyeR = new THREE.Mesh(eyeGeo, eyeMat);
+                eyeR.position.set(0.4, 0.2, -0.35);
+                this.head.add(eyeR);
+
+                // Legs (Thick legs)
+                const legGeo = new THREE.CylinderGeometry(0.3, 0.25, 0.8, 16);
+                this.legs = [];
+                const legPos = [
+                    [0.8, 0.4, 0.6], [0.8, 0.4, -0.6],
+                    [-0.8, 0.4, 0.6], [-0.8, 0.4, -0.6]
+                ];
+                legPos.forEach(p => {
+                    const legParts = createOutlinedMesh(legGeo, matMain);
+                    const leg = legParts.group;
+                    leg.position.set(p[0], p[1], p[2]);
+                    this.group.add(leg);
+                    this.legs.push(leg);
+                });
+
+                // Decorations (Flowers & Stars on body)
+                const decoColors = [0xffff00, 0xff00ff, 0xffffff];
+                for(let i=0; i<15; i++) {
+                    const type = Math.random() > 0.5 ? 'flower' : 'star';
+                    let decoGeo;
+                    if (type === 'flower') {
+                        decoGeo = new THREE.TorusKnotGeometry(0.12, 0.04, 32, 8);
+                    } else {
+                        decoGeo = new THREE.OctahedronGeometry(0.12, 0);
+                    }
+                    
+                    const decoMat = new THREE.MeshStandardMaterial({ color: decoColors[Math.floor(Math.random()*decoColors.length)] });
+                    const deco = createOutlinedMesh(decoGeo, decoMat).group;
+                    
+                    // Distribute on upper body
+                    const phi = Math.random() * Math.PI / 2;
+                    const theta = Math.random() * Math.PI * 2;
+                    deco.position.set(
+                        Math.sin(phi) * Math.cos(theta),
+                        Math.cos(phi),
+                        Math.sin(phi) * Math.sin(theta)
+                    ).multiplyScalar(1.05); // slightly outside body
+                    
+                    deco.rotation.set(Math.random(), Math.random(), Math.random());
+                    this.body.add(deco);
+                }
+
+                scene.add(this.group);
+
+                // Animation States
+                this.state = 'IDLE';
+                this.targetPos = new THREE.Vector3(0, 0, 0);
+            }
+
+            update(time) {
+                // Idle Bounce
+                const bounce = Math.sin(time * 2) * 0.08;
+                this.group.position.y = bounce;
+                
+                // Head sway
+                this.head.rotation.y = Math.sin(time * 1.5) * 0.1;
+
+                if (this.state === 'WANDERING') {
+                    this.wander();
+                } else if (this.state === 'IDLE') {
+                    if (Math.random() < 0.005) {
+                        this.startWandering();
+                    }
+                }
+            }
+
+            startWandering() {
+                this.state = 'WANDERING';
+                const range = 15;
+                this.targetPos.set(
+                    (Math.random() - 0.5) * range,
+                    0,
+                    (Math.random() - 0.5) * range
+                );
+                
+                const angle = Math.atan2(
+                    this.targetPos.x - this.group.position.x,
+                    this.targetPos.z - this.group.position.z
+                );
+                gsap.to(this.group.rotation, { y: angle + Math.PI/2, duration: 1.5, ease: "power2.inOut" });
+            }
+
+            wander() {
+                const dist = this.group.position.distanceTo(this.targetPos);
+                if (dist > 0.5) {
+                    const dir = new THREE.Vector3().subVectors(this.targetPos, this.group.position).normalize();
+                    this.group.position.add(dir.multiplyScalar(0.04));
+                    
+                    // Leg walking animation
+                    this.legs.forEach((leg, i) => {
+                        leg.rotation.z = Math.sin(Date.now() * 0.008 + (i % 2) * Math.PI) * 0.4;
+                    });
+                } else {
+                    this.state = 'IDLE';
+                    this.legs.forEach(leg => gsap.to(leg.rotation, { z: 0, duration: 0.5 }));
+                }
+            }
+        }
+
+        const hippo = new Hippo();
+
+        // --- Food Implementation ---
+        const foodModels = {
+            apple: { color: 0xff0044, size: 0.4 },
+            watermelon: { color: 0x00ff88, size: 0.7 },
+            carrot: { color: 0xffaa00, size: 0.5 },
+            grass: { color: 0xccff00, size: 0.6 }
+        };
+
+        function createFood(type) {
+            const config = foodModels[type];
+            const geo = type === 'carrot' ? new THREE.ConeGeometry(config.size/2, config.size, 16) : new THREE.SphereGeometry(config.size, 16, 16);
+            const mat = new THREE.MeshStandardMaterial({ color: config.color, emissive: config.color, emissiveIntensity: 0.2 });
+            const foodParts = createOutlinedMesh(geo, mat);
+            const food = foodParts.group;
+            
+            const dropX = hippo.group.position.x + (Math.random() - 0.5) * 10;
+            const dropZ = hippo.group.position.z + (Math.random() - 0.5) * 10;
+            
+            food.position.set(dropX, 8, dropZ);
+            scene.add(food);
+
+            gsap.to(food.position, { 
+                y: config.size/2, 
+                duration: 0.8, 
+                ease: "bounce.out",
+                onComplete: () => {
+                    moveHippoToFood(food);
+                }
+            });
+            
+            return food;
+        }
+
+        function moveHippoToFood(food) {
+            hippo.state = 'EATING';
+            const targetPos = food.position.clone();
+            const angle = Math.atan2(
+                targetPos.x - hippo.group.position.x,
+                targetPos.z - hippo.group.position.z
+            );
+            
+            const tl = gsap.timeline();
+            tl.to(hippo.group.rotation, { y: angle + Math.PI/2, duration: 0.6 });
+            
+            tl.to(hippo.group.position, {
+                x: targetPos.x - Math.cos(angle + Math.PI/2) * 1.8,
+                z: targetPos.z + Math.sin(angle + Math.PI/2) * 1.8,
+                duration: 1.2,
+                ease: "power2.out",
+                onUpdate: () => {
+                    hippo.legs.forEach((leg, i) => {
+                        leg.rotation.z = Math.sin(Date.now() * 0.015 + (i % 2) * Math.PI) * 0.5;
+                    });
+                }
+            });
+
+            tl.to(hippo.head.rotation, { x: 0.4, duration: 0.3, yoyo: true, repeat: 1 });
+            tl.to(food.scale, { x: 0, y: 0, z: 0, duration: 0.3, onComplete: () => {
+                scene.remove(food);
+                hippo.state = 'IDLE';
+                updateStats(20, 10);
+            }}, "-=0.3");
+        }
+
+        // --- Logic & UI ---
+        let hunger = 100;
+        let energy = 100;
+
+        function updateStats(h, e) {
+            hunger = Math.min(100, hunger + h);
+            energy = Math.min(100, energy + e);
+            
+            document.getElementById('hunger-bar').style.width = hunger + '%';
+            document.getElementById('energy-bar').style.width = energy + '%';
+            document.getElementById('hunger-val').innerText = Math.floor(hunger) + '%';
+            document.getElementById('energy-val').innerText = Math.floor(energy) + '%';
+        }
+
+        setInterval(() => {
+            hunger = Math.max(0, hunger - 0.4);
+            energy = Math.max(0, energy - 0.2);
+            updateStats(0, 0);
+        }, 2000);
+
+        function toggleFoodMenu() {
+            document.getElementById('food-menu').classList.toggle('active');
+        }
+
+        function feed(type) {
+            if (hunger >= 100) return;
+            toggleFoodMenu();
+            createFood(type);
+        }
+
+        function playWithHippo() {
+            if (energy <= 15) return;
+            hippo.startWandering();
+            updateStats(-5, -10);
+            
+            gsap.to(hippo.group.position, { y: 2, duration: 0.4, yoyo: true, repeat: 3, ease: "power1.inOut" });
+        }
+
+        // --- Render Loop ---
+        function animate() {
+            requestAnimationFrame(animate);
+            const time = Date.now() * 0.001;
+            hippo.update(time);
+            
+            const targetCamPos = new THREE.Vector3(
+                hippo.group.position.x + 12,
+                10,
+                hippo.group.position.z + 18
+            );
+            camera.position.lerp(targetCamPos, 0.04);
+            camera.lookAt(hippo.group.position);
+
+            renderer.render(scene, camera);
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        animate();
+    </script>
+</body>
+</html>
